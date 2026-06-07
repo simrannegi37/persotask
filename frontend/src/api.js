@@ -53,3 +53,12 @@ export function deleteTask(id) {
     method: "DELETE",
   });
 }
+
+// Persist a new drag-and-drop order. `ids` is the full list of task ids
+// in their desired top-to-bottom order.
+export function reorderTasks(ids) {
+  return request(`${BASE_URL}/reorder`, {
+    method: "PUT",
+    body: JSON.stringify({ ids }),
+  });
+}

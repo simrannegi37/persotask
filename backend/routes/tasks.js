@@ -3,6 +3,7 @@
  *
  *   GET    /api/tasks       -> list all tasks (newest first)
  *   POST   /api/tasks       -> create a task
+ *   PUT    /api/tasks/reorder -> persist a new drag-and-drop order
  *   PUT    /api/tasks/:id   -> update a task (title, description, dueDate, completed)
  *   DELETE /api/tasks/:id   -> delete a task
  */
@@ -13,6 +14,7 @@ import {
   addTask,
   updateTask,
   deleteTask,
+  reorderTasks,
 } from "../store.js";
 
 const router = Router();
@@ -20,6 +22,17 @@ const router = Router();
 // GET /api/tasks
 router.get("/", (req, res) => {
   res.json(getTasks());
+});
+
+// PUT /api/tasks/reorder  -> persist a new drag-and-drop order
+// (declared before "/:id" so "reorder" isn't mistaken for a task id)
+router.put("/reorder", async (req, res) => {
+  const { ids } = req.body;
+  if (!Array.isArray(ids)) {
+    return res.status(400).json({ error: "An array of task ids is required." });
+  }
+  const ordered = await reorderTasks(ids);
+  res.json(ordered);
 });
 
 // POST /api/tasks

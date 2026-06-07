@@ -29,6 +29,17 @@ export async function loadTasks() {
     console.error("Could not read tasks file, starting empty:", err.message);
     tasks = [];
   }
+
+  // Migration: older tasks predate the `order` field used for drag-to-reorder.
+  // Seed it from creation date (newest first) so existing data keeps its order.
+  if (tasks.some((t) => typeof t.order !== "number")) {
+    [...tasks]
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+      .forEach((t, i) => {
+        t.order = i;
+      });
+    await persist();
+  }
 }
 
 /** Write the current in-memory list back to disk. */
@@ -39,11 +50,18 @@ async function persist() {
   await writeFile(DATA_FILE, JSON.stringify(tasks, null, 2), "utf-8");
 }
 
-/** Return all tasks, newest first (sorted by creation date). */
+/**
+ * Return all tasks in display order.
+ * Sorted by the explicit `order` field (set on create and by drag-to-reorder),
+ * falling back to creation date (newest first) as a tie-breaker.
+ */
 export function getTasks() {
-  return [...tasks].sort(
-    (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
-  );
+  return [...tasks].sort((a, b) => {
+    const ao = a.order ?? 0;
+    const bo = b.order ?? 0;
+    if (ao !== bo) return ao - bo;
+    return new Date(b.createdAt) - new Date(a.createdAt);
+  });
 }
 
 /** Find a single task by id (or undefined). */
@@ -51,15 +69,18 @@ export function getTask(id) {
   return tasks.find((t) => t.id === id);
 }
 
-/** Create and store a new task. */
+/** Create and store a new task. New tasks go to the top of the list. */
 export async function addTask({ title, description, dueDate }) {
   const now = new Date().toISOString();
+  // Smallest order = top of the list, so a new task sits one above the current min.
+  const minOrder = tasks.reduce((m, t) => Math.min(m, t.order ?? 0), 0);
   const task = {
     id: crypto.randomUUID(),
     title: title.trim(),
     description: description?.trim() || "",
     dueDate: dueDate || null,
     completed: false,
+    order: minOrder - 1,
     createdAt: now,
     updatedAt: now,
   };
@@ -91,4 +112,18 @@ export async function deleteTask(id) {
   if (tasks.length === before) return false;
   await persist();
   return true;
+}
+
+/**
+ * Reorder tasks to match the given list of ids (drag-to-reorder).
+ * Each id's position in the array becomes its new `order`. Ids that aren't
+ * provided keep their relative position after the listed ones.
+ */
+export async function reorderTasks(ids) {
+  ids.forEach((id, index) => {
+    const task = getTask(id);
+    if (task) task.order = index;
+  });
+  await persist();
+  return getTasks();
 }
